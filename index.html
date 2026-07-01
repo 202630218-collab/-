@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수학 앵그리버드 v11</title>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Jua', sans-serif; text-align: center; background-color: #87CEEB; margin: 0; padding: 20px; }
+        .header-container { display: flex; justify-content: center; align-items: center; gap: 30px; margin-bottom: 10px; }
+        h2 { color: #2f3542; font-size: 32px; margin: 0; }
+        .score-board { font-size: 24px; background: #fff; padding: 5px 15px; border-radius: 10px; border: 3px solid #f1c40f; color: #d35400; font-weight: bold; }
+        
+        canvas { background-color: #ffffff; border: 3px solid #333; border-radius: 15px; box-shadow: 0 6px 12px rgba(0,0,0,0.2); max-width: 100%; }
+        .controls { background: white; padding: 20px; border-radius: 15px; display: inline-block; margin-top: 15px; box-shadow: 0 6px 12px rgba(0,0,0,0.2); }
+        .slider-group { margin: 12px 0; display: flex; align-items: center; justify-content: center; gap: 15px; font-size: 18px; }
+        input[type="range"] { width: 180px; cursor: pointer; }
+        .value-display { font-weight: bold; width: 50px; text-align: left; color: #e1b12c; font-size: 22px; }
+        
+        .math-var { font-family: 'Times New Roman', serif; font-style: italic; font-size: 30px; font-weight: bold; color: #e84118; width: 50px; text-align: right; display: inline-block; }
+        
+        .button-group { margin-top: 15px; display: flex; justify-content: center; gap: 10px; }
+        button { font-family: 'Jua', sans-serif; border: none; padding: 12px 20px; font-size: 18px; border-radius: 8px; cursor: pointer; transition: 0.2s; font-weight: bold; }
+        button:hover:not(:disabled) { transform: scale(1.05); }
+        button:disabled { background-color: #ccc !important; color: #666 !important; cursor: not-allowed; transform: none; border: none; }
+        
+        #btn-launch { background-color: #ff4757; color: white; font-size: 20px; padding: 12px 30px; }
+        #btn-launch:hover:not(:disabled) { background-color: #ff6b81; }
+        #btn-reset { background-color: #f1f2f6; color: #2f3542; border: 2px solid #ced6e0; }
+        #btn-reset:hover:not(:disabled) { background-color: #dfe4ea; }
+        #btn-next { background-color: #2ed573; color: white; }
+        #btn-next:hover:not(:disabled) { background-color: #26de81; }
+        
+        .equation { font-size: 32px; font-family: 'Times New Roman', serif; font-style: italic; font-weight: bold; color: #2f3542; margin-bottom: 15px; background: #f1f2f6; padding: 15px; border-radius: 10px; border: 2px dashed #a4b0be; }
+    </style>
+</head>
+<body>
+
+    <div class="header-container">
+        <h2 id="stage-title">수학 앵그리버드 🎯 - 1단계</h2>
+        <div class="score-board" id="score-display">총점: 0점</div>
+    </div>
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
+
+    <div class="controls">
+        <div class="equation" id="eq-display">y = -0.1(x - 0)² + 5</div>
+        
+        <div class="slider-group">
+            <span class="math-var">a =</span>
+            <input type="range" id="val-a" min="-0.5" max="-0.01" step="0.01" value="-0.1">
+            <span class="value-display" id="disp-a">-0.10</span>
+        </div>
+        <div class="slider-group">
+            <span class="math-var">p =</span>
+            <input type="range" id="val-p" min="-15" max="25" step="1" value="0">
+            <span class="value-display" id="disp-p">0</span>
+        </div>
+        <div class="slider-group">
+            <span class="math-var">q =</span>
+            <input type="range" id="val-q" min="0" max="25" step="1" value="5">
+            <span class="value-display" id="disp-q">5</span>
+        </div>
+
+        <div class="button-group">
+            <button id="btn-reset">현재 단계 다시하기 🔄</button>
+            <button id="btn-launch">새 발사! 🐦</button>
+            <button id="btn-next" disabled>다음 단계로 ➡️</button>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    const valA = document.getElementById('val-a');
+    const valP = document.getElementById('val-p');
+    const valQ = document.getElementById('val-q');
+    const dispA = document.getElementById('disp-a');
+    const dispP = document.getElementById('disp-p');
+    const dispQ = document.getElementById('disp-q');
+    const eqDisplay = document.getElementById('eq-display');
+    const scoreDisplay = document.getElementById('score-display');
+    const btnLaunch = document.getElementById('btn-launch');
+    const btnReset = document.getElementById('btn-reset');
+    const btnNext = document.getElementById('btn-next');
+    const stageTitle = document.getElementById('stage-title');
+
+    let a, p, q;
+    let isFlying = false;
+    let stage = 1;
+    let totalScore = 0;
+    let currentStageFails = 0;
+    let birdX = 0; 
+    let birdY = 0;
+    let targetX, targetY;
+    let obstacles = [];
+    let mission = null; 
+    let animationId;
+    let gameStatus = "ready"; 
+    
+    const scale = 15; 
+    const originX = canvas.width / 2 - 100; 
+    const originY = canvas.height - 50; 
+    const mathCeilingY = 22; 
+
+    function cx(x) { return originX + x * scale; }
+    function cy(y) { return originY - y * scale; }
+
+    function initStage() {
+        gameStatus = "ready";
+        isFlying = false;
+        currentStageFails = 0; // 스테이지가 시작되면 실패 횟수 초기화
+        mission = null;
+        btnNext.disabled = true; 
+        stageTitle.innerText = stage >= 10 ? `수학 앵그리버드 🎯 - ${stage}단계 (하드코어)` : `수학 앵그리버드 🎯 - ${stage}단계`;
+
+        let secretA, secretP, secretQ;
+
+        if (stage >= 5) {
+            let valid = false;
+            while(!valid) {
+                secretP = Math.floor(Math.random() * 11) + 5; 
+                secretQ = Math.floor(Math.random() * 9) + 12; 
+                secretA = -(Math.floor(Math.random() * 15) + 5) / 100; 
+
+                let tX = secretP + Math.floor(Math.random() * 5) + 3; 
+                let tY = Math.round(secretA * Math.pow(tX - secretP, 2) + secretQ);
+
+                let mX = secretP - Math.floor(Math.random() * 5) - 2;
+                let mY = Math.round(secretA * Math.pow(mX - secretP, 2) + secretQ);
+
+                if (tY >= 2 && mY >= 2 && tX <= 25 && mX >= 0) {
+                    targetX = tX;
+                    targetY = tY;
+                    mission = { x: mX, y: mY, cleared: false };
+                    valid = true;
+                }
+            }
+        } else {
+            targetX = Math.floor(Math.random() * 10) + 15; 
+            targetY = Math.floor(Math.random() * 8) + 2; 
+        }
+
+        obstacles = [];
+        let numObstacles = Math.min(stage, 8); 
+        let maxAttempts = 100; 
+        let attempts = 0;
+
+        for(let i=0; i<numObstacles; i++) {
+            attempts++;
+            if(attempts > maxAttempts) break; 
+
+            let obsX = Math.floor(Math.random() * 20) + 2;
+            let obsWidth = 2; 
+            let obsHeight = Math.random() * 5 + 2; 
+            let isTop = Math.random() > 0.5;
+            let obsY = isTop ? mathCeilingY - obsHeight : 0; 
+
+            let isValidObs = true;
+            
+            if (Math.abs(obsX - targetX) < 4) isValidObs = false;
+            if (mission && Math.abs(obsX - mission.x) < 4) isValidObs = false;
+
+            if (stage >= 5 && isValidObs) {
+                let midX = obsX + (obsWidth / 2);
+                let checkY = secretA * Math.pow(midX - secretP, 2) + secretQ;
+                let buffer = 3.5; 
+                
+                if (obsY < checkY + buffer && obsY + obsHeight > checkY - buffer) {
+                    isValidObs = false; 
+                }
+            }
+
+            if (isValidObs) {
+                obstacles.push({x: obsX, y: obsY, w: obsWidth, h: obsHeight, isTop: isTop});
+            } else {
+                i--; 
+            }
+        }
+        updateValues();
+    }
+
+    function calcY(x) {
+        return a * Math.pow((x - p), 2) + q;
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 1. 격자(Grid) 그리기
+        ctx.lineWidth = 1;
+        for (let x = -20; x <= 40; x++) {
+            ctx.beginPath();
+            ctx.strokeStyle = (x % 5 === 0) ? "rgba(0, 0, 0, 0.15)" : "rgba(0, 0, 0, 0.05)";
+            ctx.moveTo(cx(x), 0);
+            ctx.lineTo(cx(x), canvas.height);
+            ctx.stroke();
+        }
+        for (let y = -5; y <= 30; y++) {
+            ctx.beginPath();
+            ctx.strokeStyle = (y % 5 === 0) ? "rgba(0, 0, 0, 0.15)" : "rgba(0, 0, 0, 0.05)";
+            ctx.moveTo(0, cy(y));
+            ctx.lineTo(canvas.width, cy(y));
+            ctx.stroke();
+        }
+
+        // 2. 땅 및 기본 축
+        ctx.fillStyle = "rgba(123, 237, 159, 0.5)"; 
+        ctx.fillRect(0, originY, canvas.width, canvas.height - originY);
+        
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.strokeStyle = "#a4b0be"; 
+        ctx.moveTo(0, originY); ctx.lineTo(canvas.width, originY);
+        ctx.moveTo(originX, 0); ctx.lineTo(originX, canvas.height);
+        ctx.stroke();
+
+        // 3. 궤적 (10단계 미만)
+        if (stage < 10 && (gameStatus === "ready" || gameStatus === "fail" || gameStatus === "fail_mission")) {
+            ctx.beginPath();
+            ctx.strokeStyle = "rgba(0,0,0,0.3)";
+            ctx.setLineDash([5, 5]);
+            for (let x = -20; x <= 35; x += 0.5) {
+                const y = calcY(x);
+                if (x === -20) ctx.moveTo(cx(x), cy(y));
+                else ctx.lineTo(cx(x), cy(y));
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // 4. 장애물 (텍스트보다 먼저 그려서 뒤로 보냄)
+        ctx.lineWidth = 2;
+        for (let obs of obstacles) {
+            let px = cx(obs.x);
+            let py = cy(obs.y + obs.h); 
+            let pw = obs.w * scale;
+            let ph = obs.h * scale;
+            
+            ctx.fillStyle = obs.isTop ? "#747d8c" : "#a4b0be";
+            ctx.strokeStyle = "#57606f";
+            ctx.fillRect(px, py, pw, ph);
+            ctx.strokeRect(px, py, pw, ph);
+            
+            ctx.beginPath();
+            ctx.moveTo(px, py + ph/2); ctx.lineTo(px + pw, py + ph/2);
+            ctx.moveTo(px + pw/2, py); ctx.lineTo(px + pw/2, py + ph);
+            ctx.stroke();
+        }
+
+        // 5. 상단 텍스트 안내 (미션, 하드코어, 힌트)
+        if (mission) {
+            ctx.fillStyle = "#e84118";
+            ctx.font = "bold 24px Jua";
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "white";
+            ctx.strokeText(`🔥 미션: (${mission.x}, ${mission.y}) 좌표를 반드시 지나가시오!`, canvas.width / 2, 30);
+            ctx.fillText(`🔥 미션: (${mission.x}, ${mission.y}) 좌표를 반드시 지나가시오!`, canvas.width / 2, 30);
+        }
+        if (stage >= 10) {
+            ctx.fillStyle = "#8e44ad";
+            ctx.font = "bold 20px Jua";
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "white";
+            ctx.strokeText("🚨 [하드코어 모드] 궤적이 보이지 않습니다! x절편을 이용해 식을 유도하세요.", canvas.width / 2, 60);
+            ctx.fillText("🚨 [하드코어 모드] 궤적이 보이지 않습니다! x절편을 이용해 식을 유도하세요.", canvas.width / 2, 60);
+            
+            // 💡 1회 이상 실패 시 나타나는 힌트 추가
+            if (currentStageFails >= 1) {
+                ctx.fillStyle = "#f39c12"; // 주황색
+                ctx.font = "bold 22px Jua";
+                ctx.strokeText("💡 힌트! 꼭짓점의 좌표를 어디로 두어야 할까요?", canvas.width / 2, 90);
+                ctx.fillText("💡 힌트! 꼭짓점의 좌표를 어디로 두어야 할까요?", canvas.width / 2, 90);
+            }
+        }
+
+        // 6. 10단계 이상 x절편 표시
+        if (stage >= 10 && (gameStatus === "ready" || gameStatus === "fail" || gameStatus === "fail_mission")) {
+            ctx.fillStyle = "#2f3542";
+            ctx.font = "bold 20px Jua";
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "white";
+            ctx.strokeText(`x절편: ${birdX.toFixed(1)}`, cx(birdX), cy(birdY) + 35);
+            ctx.fillText(`x절편: ${birdX.toFixed(1)}`, cx(birdX), cy(birdY) + 35);
+        }
+
+        ctx.font = "35px Jua";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        // 7. 미션 아이콘
+        if (mission) {
+            if (mission.cleared) {
+                ctx.fillText("✅", cx(mission.x), cy(mission.y));
+            } else {
+                ctx.fillText("⭐", cx(mission.x), cy(mission.y));
+                ctx.fillStyle = "#2f3542";
+                ctx.font = "18px Jua";
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "white";
+                ctx.strokeText(`(${mission.x}, ${mission.y})`, cx(mission.x), cy(mission.y) - 25);
+                ctx.fillText(`(${mission.x}, ${mission.y})`, cx(mission.x), cy(mission.y) - 25);
+            }
+        }
+
+        // 8. 타겟(돼지)
+        if (gameStatus === "success") {
+            ctx.fillText("💥", cx(targetX), cy(targetY)); 
+        } else {
+            ctx.fillText("🐷", cx(targetX), cy(targetY));
+        }
+
+        // 9. 새
+        ctx.font = "35px Jua";
+        ctx.fillText("🐦", cx(birdX), cy(birdY));
+
+        // 10. 결과 메시지
+        if (gameStatus === "success") {
+            ctx.fillStyle = "#ff4757";
+            ctx.font = "40px Jua";
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = "white";
+            ctx.strokeText("완벽합니다! 다음 단계를 누르세요 🎉", canvas.width/2, canvas.height/3);
+            ctx.fillText("완벽합니다! 다음 단계를 누르세요 🎉", canvas.width/2, canvas.height/3);
+        } else if (gameStatus === "fail_mission") {
+            ctx.fillStyle = "#c0392b";
+            ctx.font = "35px Jua";
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = "white";
+            ctx.strokeText("미션 실패! 돼지만 맞추면 안 돼요 (10점 감점) 😢", canvas.width/2, canvas.height/3);
+            ctx.fillText("미션 실패! 돼지만 맞추면 안 돼요 (10점 감점) 😢", canvas.width/2, canvas.height/3);
+        } else if (gameStatus === "fail") {
+            ctx.fillStyle = "#2f3542";
+            ctx.font = "35px Jua";
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = "white";
+            ctx.strokeText("앗, 장애물 충돌! (10점 감점) 🔄", canvas.width/2, canvas.height/3);
+            ctx.fillText("앗, 장애물 충돌! (10점 감점) 🔄", canvas.width/2, canvas.height/3);
+        }
+    }
+
+    function animate() {
+        if (!isFlying) return;
+        
+        birdX += 0.3; 
+        birdY = calcY(birdX);
+
+        draw();
+
+        if (mission && !mission.cleared) {
+            const distM = Math.hypot(birdX - mission.x, birdY - mission.y);
+            if (distM < 1.5) {
+                mission.cleared = true; 
+            }
+        }
+
+        const dist = Math.hypot(birdX - targetX, birdY - targetY);
+        if (dist < 1.5) { 
+            if (mission && !mission.cleared) {
+                gameStatus = "fail_mission";
+                isFlying = false;
+                currentStageFails++;
+                draw();
+                return;
+            } else {
+                gameStatus = "success";
+                isFlying = false;
+                
+                let stageScore = Math.max(10, 100 - (currentStageFails * 10));
+                totalScore += stageScore;
+                scoreDisplay.innerText = `총점: ${totalScore}점`;
+                
+                btnNext.disabled = false; 
+                draw();
+                return;
+            }
+        }
+
+        for (let obs of obstacles) {
+            if (birdX > obs.x - 0.5 && birdX < obs.x + obs.w + 0.5 && 
+                birdY > obs.y - 0.5 && birdY < obs.y + obs.h + 0.5) {
+                gameStatus = "fail";
+                isFlying = false;
+                currentStageFails++;
+                draw();
+                return;
+            }
+        }
+
+        if (birdY < 0 || birdX > 35) {
+            gameStatus = "fail";
+            isFlying = false;
+            currentStageFails++;
+            draw();
+            return;
+        }
+
+        animationId = requestAnimationFrame(animate);
+    }
+
+    function updateValues() {
+        if (gameStatus === "flying" || gameStatus === "success") return; 
+
+        a = parseFloat(valA.value);
+        p = parseFloat(valP.value);
+        q = parseFloat(valQ.value);
+        
+        let interceptX = p - Math.sqrt(-q / a);
+
+        dispA.innerText = a.toFixed(2);
+        dispP.innerText = p;
+        dispQ.innerText = q;
+
+        let signP = p > 0 ? `- ${p}` : (p < 0 ? `+ ${Math.abs(p)}` : "");
+        let strP = p === 0 ? `x²` : `(x ${signP})²`;
+        let signQ = q > 0 ? `+ ${q}` : (q < 0 ? `- ${Math.abs(q)}` : "");
+        
+        eqDisplay.innerText = `y = ${a}${strP} ${signQ}`;
+        
+        birdX = interceptX;
+        birdY = 0; 
+        
+        draw();
+    }
+
+    valA.addEventListener('input', updateValues);
+    valP.addEventListener('input', updateValues);
+    valQ.addEventListener('input', updateValues);
+
+    btnLaunch.addEventListener('click', () => {
+        if (gameStatus === "ready" || gameStatus === "fail" || gameStatus === "fail_mission") {
+            isFlying = true;
+            gameStatus = "flying";
+            if (mission) mission.cleared = false;
+            animate();
+        }
+    });
+
+    btnReset.addEventListener('click', () => {
+        cancelAnimationFrame(animationId);
+        gameStatus = "ready";
+        isFlying = false;
+        if (mission) mission.cleared = false; 
+        updateValues();
+    });
+
+    btnNext.addEventListener('click', () => {
+        cancelAnimationFrame(animationId);
+        stage++;
+        initStage();
+    });
+
+    initStage();
+
+</script>
+</body>
+</html>
